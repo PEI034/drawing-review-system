@@ -3,6 +3,35 @@ import re
 from typing import Dict, Any, List, Tuple, Optional
 
 
+# ── OCR fallback (Tesseract) for vector-path text ─────────────────────
+_OCR_AVAILABLE = False
+try:
+    import pytesseract
+    from PIL import Image
+    import fitz  # for rendering page to image
+    pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+    _OCR_AVAILABLE = True
+except Exception:
+    pass
+
+
+def _ocr_page(page, dpi: int = 200) -> str:
+    """Render a PDF page to an image and run Tesseract OCR on it.
+
+    Returns the full OCR text (empty string if OCR unavailable or fails).
+    """
+    if not _OCR_AVAILABLE:
+        return ""
+    try:
+        mat = fitz.Matrix(dpi / 72, dpi / 72)
+        pix = page.get_pixmap(matrix=mat)
+        img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+        text = pytesseract.image_to_string(img, lang="chi_sim+eng")
+        return text
+    except Exception:
+        return ""
+
+
 def _get_words(page) -> List[dict]:
     """Extract individual words with their bounding boxes."""
     words = []
@@ -196,6 +225,18 @@ def _extract_drawing_dims(words: List[dict], page
         m = re.search(r'3M\d{3,}[A-Z0-9()（）一-鿿，、；：]*', page_text)
         if m:
             tape_material = f"背胶:{m.group()}"
+    # Fallback: OCR (vector-path text like 3M9448A not in text layer)
+    if tape_material and "3M" not in tape_material:
+        ocr_text = _ocr_page(page)
+        if ocr_text:
+            m = re.search(r'3M\d{3,}[A-Z0-9()（）一-鿿\- ]{1,40}', ocr_text)
+            if m:
+                code = m.group().strip().replace(' ', '')
+                # Merge OCR 3M code into existing material description
+                if "背胶" in tape_material:
+                    tape_material = f"背胶:{code}"
+                else:
+                    tape_material = f"{tape_material} {code}"
 
     if bottom_y:
         pw = page.rect.width
