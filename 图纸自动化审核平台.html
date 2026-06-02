@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>图纸自动化审核系统 — 全流程无人值守</title>
+<style>
+:root {
+  --bg: #f5f6f8; --surface: #fff; --border: #e2e5ea; --text: #1a1d23;
+  --text-2: #6b7280; --text-3: #9ca3af;
+  --primary: #2563eb; --primary-h: #1d4ed8; --primary-l: #eff6ff;
+  --success: #059669; --success-bg: #ecfdf5; --success-border: #a7f3d0;
+  --danger: #dc2626; --danger-bg: #fef2f2; --danger-border: #fecaca;
+  --warn: #d97706; --warn-bg: #fffbeb; --warn-border: #fde68a;
+  --radius: 8px; --radius-lg: 12px;
+  --shadow: 0 1px 3px rgba(0,0,0,.08);
+  --shadow-lg: 0 10px 15px -3px rgba(0,0,0,.08);
+  --font: "SF Pro Display", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mono: "SF Mono", "Fira Code", monospace;
+  --sidebar-w: 220px; --header-h: 56px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.6; }
+
+/* Layout */
+.app { display: flex; min-height: 100vh; }
+.sidebar { width: var(--sidebar-w); background: var(--surface); border-right: 1px solid var(--border); position: fixed; top:0;left:0;bottom:0;z-index:100; display:flex; flex-direction:column; }
+.sidebar-logo { padding: 16px 20px; border-bottom: 1px solid var(--border); display:flex; align-items:center; gap:10px; }
+.sidebar-logo .icon { width: 36px; height: 36px; background: var(--primary); border-radius: var(--radius); display:flex; align-items:center; justify-content:center; color:#fff; font-size:18px; font-weight:700; }
+.sidebar-logo .title { font-size: 15px; font-weight: 700; }
+.sidebar-logo .sub { font-size: 11px; color: var(--text-3); }
+.sidebar-nav { flex:1; padding:12px 8px; display:flex; flex-direction:column; gap:2px; overflow-y:auto; }
+.nav-item { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:var(--radius); cursor:pointer; font-size:14px; color:var(--text-2); transition:.15s; border:none; background:none; width:100%; text-align:left; font-family:var(--font); }
+.nav-item:hover { background:#f8f9fb; color:var(--text); }
+.nav-item.active { background:var(--primary-l); color:var(--primary); font-weight:600; }
+.nav-section { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.5px; color:var(--text-3); padding:16px 12px 6px; }
+.main { margin-left:var(--sidebar-w); flex:1; display:flex; flex-direction:column; }
+.header { height:var(--header-h); background:var(--surface); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; padding:0 24px; position:sticky; top:0; z-index:50; }
+.header-left { font-size:13px; color:var(--text-3); }
+.header-left span { color:var(--text); font-weight:500; }
+.header-right { display:flex; align-items:center; gap:12px; }
+.content { padding:24px; flex:1; }
+
+/* Login */
+.login-page { display:flex; min-height:100vh; align-items:center; justify-content:center; background:linear-gradient(135deg,#eff6ff 0%,#f5f6f8 50%,#ecfdf5 100%); }
+.login-card { background:var(--surface); border-radius:var(--radius-lg); box-shadow:var(--shadow-lg); padding:48px; width:420px; max-width:90vw; }
+.login-card h1 { font-size:24px; margin-bottom:4px; }
+.login-card .sub { color:var(--text-2); font-size:14px; margin-bottom:32px; }
+
+/* Forms */
+.form-group { margin-bottom:16px; }
+.form-group label { display:block; font-size:13px; font-weight:500; margin-bottom:6px; color:var(--text-2); }
+.form-input { width:100%; padding:10px 14px; border:1px solid var(--border); border-radius:var(--radius); font-size:14px; font-family:var(--font); outline:none; transition:.15s; }
+.form-input:focus { border-color:var(--primary); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+textarea.form-input { resize:vertical; min-height:80px; }
+
+/* Buttons */
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:10px 20px; border-radius:var(--radius); font-size:14px; font-weight:500; cursor:pointer; border:1px solid transparent; transition:.15s; font-family:var(--font); text-decoration:none; }
+.btn-primary { background:var(--primary); color:#fff; }
+.btn-primary:hover { background:var(--primary-h); }
+.btn-lg { padding:14px 32px; font-size:16px; }
+.btn-outline { border-color:var(--border); background:var(--surface); color:var(--text); }
+.btn-outline:hover { background:#f8f9fb; }
+.btn-sm { padding:6px 14px; font-size:13px; }
+.btn-success { background:var(--success); color:#fff; }
+.btn-danger { background:var(--danger); color:#fff; }
+.btn:disabled { opacity:.5; cursor:not-allowed; }
+
+/* Cards */
+.card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg); padding:24px; margin-bottom:16px; }
+.card-title { font-size:16px; font-weight:600; margin-bottom:16px; }
+
+/* Page system */
+.page { display:none; }
+.page.active { display:block; }
+
+/* Upload Zone */
+.upload-zone { border:2px dashed var(--border); border-radius:var(--radius-lg); padding:40px; text-align:center; cursor:pointer; transition:.15s; background:#fafbfc; }
+.upload-zone:hover { border-color:var(--primary); background:var(--primary-l); }
+.upload-zone .icon { font-size:48px; margin-bottom:12px; }
+.upload-zone .title { font-size:16px; font-weight:600; margin-bottom:4px; }
+.upload-zone .hint { font-size:13px; color:var(--text-3); }
+.upload-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; margin-bottom:16px; }
+.file-card { border:1px solid var(--border); border-radius:var(--radius); padding:16px; text-align:center; background:var(--surface); }
+.file-card .fname { font-size:13px; font-weight:500; margin:8px 0; word-break:break-all; }
+.file-card .fsize { font-size:12px; color:var(--text-3); }
+.file-card.uploaded { border-color:var(--success); background:var(--success-bg); }
+.file-card.uploaded .fname { color:var(--success); }
+
+/* Progress */
+.progress-steps { display:flex; align-items:center; justify-content:center; gap:0; margin:24px 0; }
+.ps-node { display:flex; flex-direction:column; align-items:center; padding:12px 20px; opacity:.3; transition:.3s; }
+.ps-node.active { opacity:1; }
+.ps-node.done { opacity:1; }
+.ps-node .ps-icon { width:40px; height:40px; border-radius:50%; background:var(--border); display:flex; align-items:center; justify-content:center; font-size:20px; margin-bottom:6px; transition:.3s; }
+.ps-node.active .ps-icon { background:var(--primary); color:#fff; animation:pulse 1.5s infinite; }
+.ps-node.done .ps-icon { background:var(--success); color:#fff; }
+.ps-node .ps-label { font-size:12px; font-weight:600; color:var(--text-2); }
+.ps-node.active .ps-label { color:var(--primary); }
+.ps-node.done .ps-label { color:var(--success); }
+.ps-arrow { font-size:18px; color:var(--border); margin:0 4px; opacity:.3; }
+.ps-arrow.done { color:var(--success); opacity:1; }
+@keyframes pulse { 0%,100%{box-shadow:0 0 0 0 rgba(37,99,235,.4)} 50%{box-shadow:0 0 0 12px rgba(37,99,235,0)} }
+
+/* Result */
+.result-hero { text-align:center; padding:40px 24px; border-radius:var(--radius-lg); margin-bottom:16px; }
+.result-hero.pass { background:var(--success-bg); border:2px solid var(--success-border); }
+.result-hero.fail { background:var(--danger-bg); border:2px solid var(--danger-border); }
+.result-icon { font-size:72px; }
+.result-title { font-size:28px; font-weight:700; margin:8px 0; }
+.result-hero.pass .result-title { color:var(--success); }
+.result-hero.fail .result-title { color:var(--danger); }
+.result-sub { font-size:15px; color:var(--text-2); }
+
+/* Watermark preview */
+.watermark-preview { position:relative; border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; background:#fafbfc; padding:40px 30px; }
+.watermark-preview canvas { width:100%; border:1px solid #eee; border-radius:4px; }
+.watermark-overlay { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) rotate(-25deg); font-size:clamp(24px,5vw,60px); font-weight:900; white-space:nowrap; pointer-events:none; opacity:.25; letter-spacing:4px; }
+.wm-pass { color:var(--success); }
+.wm-fail { color:var(--danger); }
+
+/* Email panel */
+.email-panel { background:#fafbfc; border:1px solid var(--border); border-radius:var(--radius); padding:20px; margin-top:12px; }
+.email-header { font-size:13px; font-weight:600; margin-bottom:8px; color:var(--text-2); }
+.email-field { display:flex; gap:8px; margin-bottom:6px; font-size:13px; }
+.email-field .ef-label { color:var(--text-2); min-width:55px; }
+.email-field .ef-value { font-family:var(--mono); font-size:12px; }
+
+/* Tables */
+table { width:100%; border-collapse:collapse; }
+th,td { padding:10px 14px; text-align:left; border-bottom:1px solid var(--border); font-size:13px; }
+th { font-size:12px; font-weight:600; color:var(--text-2); background:#f8f9fb; }
+tr:hover td { background:#f8f9fb; }
+.badge { display:inline-flex; align-items:center; gap:4px; font-size:12px; padding:3px 10px; border-radius:12px; font-weight:500; }
+.badge-pass { background:var(--success-bg); color:var(--success); }
+.badge-fail { background:var(--danger-bg); color:var(--danger); }
+.badge-warn { background:var(--warn-bg); color:var(--warn); }
+.badge-pending { background:#f3f4f6; color:#6b7280; }
+.check-row-pass { background:#f0fdf6; }
+.check-row-fail { background:#fef2f2; }
+.check-row-warn { background:#fffbeb; }
+
+/* Stats */
+.stats-row { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:24px; }
+.stat-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:20px; }
+.stat-value { font-size:28px; font-weight:700; }
+.stat-label { font-size:13px; color:var(--text-2); margin-top:4px; }
+.stat-change { font-size:12px; margin-top:6px; }
+.stat-change.up { color:var(--success); }
+
+/* Log */
+.log-entry { font-family:var(--mono); font-size:12px; padding:4px 12px; color:var(--text-2); border-left:2px solid var(--border); margin-left:8px; }
+.log-entry.ok { color:var(--success); border-left-color:var(--success); }
+.log-entry.err { color:var(--danger); border-left-color:var(--danger); }
+
+@media(max-width:768px){ .sidebar{display:none} .main{margin-left:0} .upload-row{grid-template-columns:1fr} .stats-row{grid-template-columns:repeat(2,1fr)} .progress-steps{flex-wrap:wrap} }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="page-login" class="login-page page active">
+<div class="login-card">
+  <h1>图纸自动化审核系统</h1>
+  <p class="sub">全流程无人值守 · 上传即审 · 自动水印 · 自动邮件</p>
+  <div class="form-group"><label>用户名</label><input class="form-input" id="login-user" value="产品经理" placeholder="输入用户名"></div>
+  <div class="form-group"><label>密码</label><input class="form-input" type="password" id="login-pass" value="password"></div>
+  <button class="btn btn-primary" style="width:100%;padding:12px" onclick="login()">登 录</button>
+  <p style="text-align:center;margin-top:16px;font-size:12px;color:var(--text-3)">任意用户名密码即可登录演示</p>
+</div>
+</div>
+
+<!-- APP SHELL -->
+<div id="app-shell" style="display:none">
+<div class="app">
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="icon">审</div>
+    <div><div class="title">自动化审核</div><div class="sub">DARP v2.0</div></div>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-section">核心功能</div>
+    <button class="nav-item active" data-page="dashboard" onclick="navTo('dashboard',this)"><span>📊</span> 审核看板</button>
+    <button class="nav-item" data-page="upload" onclick="navTo('upload',this)"><span>📤</span> 上传生产资料</button>
+    <div class="nav-section">记录</div>
+    <button class="nav-item" data-page="history" onclick="navTo('history',this)"><span>📋</span> 审核记录</button>
+    <button class="nav-item" data-page="reports" onclick="navTo('reports',this)"><span>📈</span> 统计报表</button>
+    <div class="nav-section">系统</div>
+    <button class="nav-item" data-page="rules" onclick="navTo('rules',this)"><span>⚙️</span> 审核规则配置</button>
+  </nav>
+  <div style="padding:12px 16px;border-top:1px solid var(--border);display:flex;align-items:center;gap:10px">
+    <div style="width:32px;height:32px;border-radius:50%;background:var(--primary-l);color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600" id="user-avatar">产</div>
+    <div><div style="font-size:13px;font-weight:500" id="user-name">产品经理</div><div style="font-size:11px;color:var(--text-3)" id="user-role">产品部</div></div>
+    <button class="btn btn-sm btn-outline" style="margin-left:auto" onclick="logout()">退出</button>
+  </div>
+</aside>
+<div class="main">
+<header class="header">
+  <div class="header-left">首页 / <span id="breadcrumb">审核看板</span></div>
+  <div class="header-right"><span style="font-size:12px;color:var(--text-3)" id="header-date"></span></div>
+</header>
+<div class="content" id="main-content"></div>
+</div></div></div>
+
+<script>
+// ==================== DATA ====================
+const now = new Date();
+const today = now.toISOString().slice(0,10);
+document.getElementById('header-date').textContent = today;
+
+const auditRecords = [
+  { id:'AUDIT-001', code:'C04CMA00768', model:'DDP1568S25T4SA396', drawingNo:'DP396', customer:'上海旦迪（深迅通信）', qty:1000, result:'PASS', score:23, total:23, warnings:0, failures:0, time:'2026-05-25 10:30:15', duration:'2.3秒' },
+  { id:'AUDIT-002', code:'C04CRB00171', model:'DDP1570S25T4SA401', drawingNo:'DP401', customer:'深圳华信', qty:5000, result:'FAIL', score:18, total:23, warnings:2, failures:3, time:'2026-05-25 09:15:42', duration:'2.8秒', failReasons:['产品型号不一致','馈针规格不匹配','测试板尺寸不一致'] },
+  { id:'AUDIT-003', code:'C04CMA00780', model:'DDP1568S20T3SA380', drawingNo:'DP380', customer:'上海旦迪', qty:2000, result:'PASS', score:23, total:23, warnings:0, failures:0, time:'2026-05-24 16:42:08', duration:'1.9秒' },
+  { id:'AUDIT-004', code:'C04CRB00190', model:'DDP1600S30T5SA500', drawingNo:'DP500', customer:'北京北斗星通', qty:800, result:'FAIL', score:20, total:23, warnings:3, failures:0, time:'2026-05-24 14:20:33', duration:'3.1秒', failReasons:['客户名称不一致','BOM版本过期'] },
+  { id:'AUDIT-005', code:'C04CMA00800', model:'DDP1580S25T4SA420', drawingNo:'DP420', customer:'深迅通信', qty:3000, result:'PASS', score:23, total:23, warnings:0, failures:0, time:'2026-05-24 11:05:19', duration:'2.0秒' },
+  { id:'AUDIT-006', code:'C04CRB00210', model:'DDP1700S35T6SA600', drawingNo:'DP600', customer:'杭州中科', qty:1500, result:'PASS', score:22, total:23, warnings:1, failures:0, time:'2026-05-23 15:38:51', duration:'2.5秒' },
+  { id:'AUDIT-007', code:'C04CMA00820', model:'DDP1590S28T4SA450', drawingNo:'DP450', customer:'成都振芯', qty:4000, result:'PASS', score:23, total:23, warnings:0, failures:0, time:'2026-05-23 09:12:03', duration:'2.1秒' },
+];
+
+// Demo detailed check results
+const demoChecks = {
+  pass: [
+    { id:'CROSS-001', desc:'产品编码一致性', severity:'CRITICAL', result:'PASS', detail:'图纸 C04CMA00768 = BOM C04CMA00768 = 评审表 C04CMA00768' },
+    { id:'CROSS-002', desc:'产品型号一致性', severity:'CRITICAL', result:'PASS', detail:'三表均: DDP1568S25T4SA396' },
+    { id:'CROSS-003', desc:'图号/BOM序列号一致性', severity:'CRITICAL', result:'PASS', detail:'图纸 DP396 = BOM DP396' },
+    { id:'CROSS-004', desc:'客户名称一致性', severity:'HIGH', result:'WARN', detail:'图纸"上海旦迪通信技术有限公司" vs 评审表"上海旦迪(深迅通信)" — 简称差异,可接受' },
+    { id:'CROSS-005', desc:'版本号一致性', severity:'HIGH', result:'PASS', detail:'图纸 A0 = BOM A0' },
+    { id:'MAT-001', desc:'陶瓷基体尺寸匹配', severity:'CRITICAL', result:'PASS', detail:'BOM S25T4K20T(25.0×25.0×4.0) ↔ 图纸 25.0±0.3 在公差内' },
+    { id:'MAT-002', desc:'背面银浆规格匹配', severity:'HIGH', result:'PASS', detail:'BOM DYJ-4/DYJ-11 ↔ 图纸 A-A Silver标注' },
+    { id:'MAT-003', desc:'正面银浆规格匹配', severity:'HIGH', result:'PASS', detail:'BOM DYJ-5/DYJ-13 ↔ 图纸 TOP银面区域' },
+    { id:'MAT-004', desc:'馈针尺寸匹配', severity:'CRITICAL', result:'PASS', detail:'BOM Φ1.5/露出3.0 ↔ 图纸 φ0.8孔 露出3.0±0.3' },
+    { id:'MAT-005', desc:'锡膏物料匹配', severity:'MEDIUM', result:'PASS', detail:'BOM DXG-4/DXG-1 ↔ 图纸焊接工艺要求' },
+    { id:'MAT-006', desc:'双面胶规格匹配', severity:'HIGH', result:'PASS', detail:'BOM DTAP-65 22*22 DS513 ↔ 图纸 BOTTOM DS513(黑字) 22×22' },
+    { id:'TECH-001', desc:'材料标注完整', severity:'HIGH', result:'PASS', detail:'陶瓷 ↔ BOM陶瓷基体 DTC-105' },
+    { id:'TECH-002', desc:'工作温度标注', severity:'MEDIUM', result:'PASS', detail:'-40°C~85°C ✓' },
+    { id:'TECH-003', desc:'中心频率标注', severity:'HIGH', result:'PASS', detail:'CF±3MHz ✓' },
+    { id:'TECH-004', desc:'阻抗标注', severity:'MEDIUM', result:'PASS', detail:'70*70测试底板 调刻±10Ω ✓' },
+    { id:'TECH-005', desc:'ROHS2.0合规', severity:'HIGH', result:'PASS', detail:'全物料满足ROHS2.0 ✓' },
+    { id:'DOC-001', desc:'文件完整性', severity:'CRITICAL', result:'PASS', detail:'PDF+DWG+BOM+评审表 四文件齐全' },
+    { id:'DOC-002', desc:'BOM签字完整', severity:'HIGH', result:'PASS', detail:'编制:于云涛 审核:邬维楠 批准:李相众' },
+    { id:'PKG-001', desc:'包装物料齐全', severity:'LOW', result:'PASS', detail:'吸塑盘/珍珠棉/内盒/外箱/真空袋/干燥剂 6类齐全' },
+    { id:'CALC-001', desc:'物料用量核算', severity:'MEDIUM', result:'PASS', detail:'12项物料总需求核算正确' },
+    { id:'TECH-006', desc:'测试板尺寸一致性', severity:'HIGH', result:'PASS', detail:'图纸标注 70×70 测试底板 ↔ 样品信息来源统计表 测试板尺寸 70×70 ✓' },
+    { id:'TECH-007', desc:'黑色喷码丝印一致性', severity:'MEDIUM', result:'PASS', detail:'图纸 TOP VIEW 标注"丝印: 11P009D" ↔ 样品信息来源统计表 油墨丝印: 11P009D ✓' },
+    { id:'TECH-008', desc:'表面三防漆一致性', severity:'HIGH', result:'PASS', detail:'图纸技术要求未标注三防漆 ↔ 样品信息来源统计表 表面三防漆: 无 ✓' },
+  ],
+  fail: [
+    { id:'CROSS-001', desc:'产品编码一致性', severity:'CRITICAL', result:'PASS', detail:'图纸 C04CMA00768 = BOM C04CMA00768 = 评审表 C04CMA00768' },
+    { id:'CROSS-002', desc:'产品型号一致性', severity:'CRITICAL', result:'FAIL', detail:'❌ 图纸 DDP1568S25T4SA395 vs BOM DDP1568S25T4SA396 — 尾号不一致' },
+    { id:'CROSS-003', desc:'图号/BOM序列号一致性', severity:'CRITICAL', result:'PASS', detail:'图纸 DP401 = BOM DP401' },
+    { id:'CROSS-004', desc:'客户名称一致性', severity:'HIGH', result:'FAIL', detail:'❌ 图纸"深圳华信通" vs 评审表"深圳华信" — 名称不一致' },
+    { id:'CROSS-005', desc:'版本号一致性', severity:'HIGH', result:'FAIL', detail:'❌ 图纸版本 A1 vs BOM 版本 A0 — 版本不匹配' },
+    { id:'MAT-001', desc:'陶瓷基体尺寸匹配', severity:'CRITICAL', result:'PASS', detail:'BOM S25T4K20T ↔ 图纸 25.0±0.3 ✓' },
+    { id:'MAT-002', desc:'背面银浆规格匹配', severity:'HIGH', result:'PASS', detail:'BOM DYJ-4 ↔ 图纸 A-A Silver标注 ✓' },
+    { id:'MAT-003', desc:'正面银浆规格匹配', severity:'HIGH', result:'PASS', detail:'BOM DYJ-5 ↔ 图纸 TOP银面区域 ✓' },
+    { id:'MAT-004', desc:'馈针尺寸匹配', severity:'CRITICAL', result:'FAIL', detail:'❌ BOM规格 Φ1.5 露出3.0 vs 图纸标注 Φ1.2 露出2.5 — 尺寸不一致' },
+    { id:'MAT-005', desc:'锡膏物料匹配', severity:'MEDIUM', result:'PASS', detail:'BOM DXG-4 ↔ 图纸焊接工艺要求 ✓' },
+    { id:'MAT-006', desc:'双面胶规格匹配', severity:'HIGH', result:'PASS', detail:'BOM DTAP-65 22*22 DS513 ↔ 图纸 DS513 22×22 ✓' },
+    { id:'TECH-001', desc:'材料标注完整', severity:'HIGH', result:'PASS', detail:'陶瓷 ✓' },
+    { id:'TECH-002', desc:'工作温度标注', severity:'MEDIUM', result:'WARN', detail:'⚠ 图纸标注-40~85°C,评审表要求-40~105°C' },
+    { id:'TECH-003', desc:'中心频率标注', severity:'HIGH', result:'PASS', detail:'CF±3MHz ✓' },
+    { id:'TECH-004', desc:'阻抗标注', severity:'MEDIUM', result:'PASS', detail:'70*70测试底板 ✓' },
+    { id:'TECH-005', desc:'ROHS2.0合规', severity:'HIGH', result:'PASS', detail:'满足ROHS2.0 ✓' },
+    { id:'DOC-001', desc:'文件完整性', severity:'CRITICAL', result:'PASS', detail:'四文件齐全' },
+    { id:'DOC-002', desc:'BOM签字完整', severity:'HIGH', result:'PASS', detail:'三签齐全' },
+    { id:'PKG-001', desc:'包装物料齐全', severity:'LOW', result:'PASS', detail:'6类齐全' },
+    { id:'CALC-001', desc:'物料用量核算', severity:'MEDIUM', result:'PASS', detail:'12项物料核算正确' },
+    { id:'TECH-006', desc:'测试板尺寸一致性', severity:'HIGH', result:'FAIL', detail:'❌ 图纸标注 70×70 测试底板 ↔ 样品信息来源统计表 测试板尺寸 50×50 — 尺寸不一致' },
+    { id:'TECH-007', desc:'黑色喷码丝印一致性', severity:'MEDIUM', result:'FAIL', detail:'❌ 图纸标注"丝印: 11P009D" ↔ 样品信息来源统计表 油墨丝印: QS006 — 丝印型号不匹配' },
+    { id:'TECH-008', desc:'表面三防漆一致性', severity:'HIGH', result:'WARN', detail:'⚠ 图纸未标注三防漆 ↔ 样品信息来源统计表 表面三防漆: 有 — 需确认是否适用' },
+  ]
+};
+
+// ==================== ROUTER ====================
+function navTo(page, el) {
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  if(el) el.classList.add('active');
+  const titles={dashboard:'审核看板',upload:'上传生产资料',history:'审核记录',reports:'统计报表',rules:'审核规则配置',result:'审核结果'};
+  document.getElementById('breadcrumb').textContent=titles[page]||page;
+  document.getElementById('main-content').innerHTML=renderPage(page);
+}
+function login(){
+  const u=document.getElementById('login-user').value||'产品经理';
+  document.getElementById('page-login').classList.remove('active');
+  document.getElementById('app-shell').style.display='block';
+  document.getElementById('user-name').textContent=u;
+  document.getElementById('user-avatar').textContent=u[0];
+  document.getElementById('main-content').innerHTML=renderPage('dashboard');
+}
+function logout(){
+  document.getElementById('app-shell').style.display='none';
+  document.getElementById('page-login').classList.add('active');
+}
+
+// ==================== PAGE RENDERERS ====================
+function renderPage(page) {
+  switch(page) {
+    case 'dashboard': return renderDashboard();
+    case 'upload': return renderUpload();
+    case 'history': return renderHistory();
+    case 'reports': return renderReports();
+    case 'rules': return renderRules();
+    case 'result': return sessionStorage.getItem('lastResult') ? renderResult(JSON.parse(sessionStorage.getItem('lastResult'))) : renderDashboard();
+    default: return renderDashboard();
+  }
+}
+
+function renderDashboard() {
+  const pass=auditRecords.filter(r=>r.result==='PASS');
+  const fail=auditRecords.filter(r=>r.result==='FAIL');
+  const todayRecords=auditRecords.filter(r=>r.time.startsWith(today));
+  return `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px">
+      <h2 style="font-size:20px">审核看板</h2>
+      <button class="btn btn-primary btn-lg" onclick="navTo('upload',document.querySelector('[data-page=upload]'))">📤 上传生产资料</button>
+    </div>
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-value">${auditRecords.length}</div><div class="stat-label">审核总量</div></div>
+      <div class="stat-card"><div class="stat-value" style="color:var(--success)">${pass.length}</div><div class="stat-label">审核通过</div><div class="stat-change up">通过率 ${Math.round(pass.length/auditRecords.length*100)}%</div></div>
+      <div class="stat-card"><div class="stat-value" style="color:var(--danger)">${fail.length}</div><div class="stat-label">审核不通过</div></div>
+      <div class="stat-card"><div class="stat-value" style="color:var(--primary)">${todayRecords.length}</div><div class="stat-label">今日审核</div><div class="stat-change up">平均审核 ${Math.round(auditRecords.reduce((s,r)=>s+parseFloat(r.duration),0)/auditRecords.length*10)/10}秒</div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">最近审核记录</div>
+      <table>
+        <thead><tr><th>审核编号</th><th>产品编码</th><th>产品型号</th><th>图号</th><th>客户</th><th>数量</th><th>结果</th><th>耗时</th><th>时间</th><th>操作</th></tr></thead>
+        <tbody>${auditRecords.map(r=>`
+          <tr>
+            <td style="font-family:var(--mono);font-size:12px">${r.id}</td>
+            <td style="font-family:var(--mono);font-size:12px">${r.code}</td>
+            <td style="font-weight:500">${r.model}</td>
+            <td>${r.drawingNo}</td>
+            <td style="font-size:12px">${r.customer}</td>
+            <td>${r.qty}</td>
+            <td>${r.result==='PASS'?'<span class="badge badge-pass">✅ 通过</span>':'<span class="badge badge-fail">❌ 不通过</span>'}</td>
+            <td style="font-size:12px;color:var(--text-3)">${r.duration}</td>
+            <td style="font-size:12px;color:var(--text-3)">${r.time.slice(5,16)}</td>
+            <td><button class="btn btn-sm btn-outline" onclick="viewResult('${r.id}')">查看详情</button></td>
+          </tr>
+        `).join('')}</tbody>
+      </table>
+
+      
+    </div>
+  `;
+}
+
+function renderUpload() {
+  return `
+    <h2 style="font-size:20px;margin-bottom:24px">上传生产资料 — 自动审核</h2>
+    <div class="card">
+      <div class="card-title">📋 上传四份生产资料</div>
+      <div class="upload-row">
+        <div class="file-card" id="fc-drawing">
+          <div style="font-size:32px">📐</div>
+          <div class="fname" id="fn-drawing">工程图纸 (PDF/DWG)</div>
+          <div class="fsize">必需: PDF 或 DWG</div>
+          <input type="file" accept=".pdf,.dwg" id="file-drawing" style="display:none" onchange="fileSelected('drawing',this)">
+          <button class="btn btn-sm btn-outline mt-8" onclick="document.getElementById('file-drawing').click()" style="margin-top:8px">选择文件</button>
+        </div>
+        <div class="file-card" id="fc-bom">
+          <div style="font-size:32px">📊</div>
+          <div class="fname" id="fn-bom">BOM表 (Excel)</div>
+          <div class="fsize">必需: XLSX 或 XLS</div>
+          <input type="file" accept=".xlsx,.xls" id="file-bom" style="display:none" onchange="fileSelected('bom',this)">
+          <button class="btn btn-sm btn-outline" style="margin-top:8px" onclick="document.getElementById('file-bom').click()">选择文件</button>
+        </div>
+        <div class="file-card" id="fc-req">
+          <div style="font-size:32px">📝</div>
+          <div class="fname" id="fn-req">需求评审表 (Excel/PDF)</div>
+          <div class="fsize">必需: XLS、XLSX 或 PDF</div>
+          <input type="file" accept=".xls,.xlsx,.pdf" id="file-req" style="display:none" onchange="fileSelected('req',this)">
+          <button class="btn btn-sm btn-outline" style="margin-top:8px" onclick="document.getElementById('file-req').click()">选择文件</button>
+        </div>
+        <div class="file-card" id="fc-sample">
+          <div style="font-size:32px">📋</div>
+          <div class="fname" id="fn-sample">样品信息来源统计表 (Excel)</div>
+          <div class="fsize">必需: XLSX 或 XLS</div>
+          <input type="file" accept=".xlsx,.xls" id="file-sample" style="display:none" onchange="fileSelected('sample',this)">
+          <button class="btn btn-sm btn-outline" style="margin-top:8px" onclick="document.getElementById('file-sample').click()">选择文件</button>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-lg" style="width:100%;margin-top:8px" id="btn-submit" onclick="startAutoAudit()">🚀 提交自动审核</button>
+    </div>
+
+    <div id="processing-panel" style="display:none">
+      <div class="card" style="margin-top:16px">
+        <div class="card-title">⏳ 自动化审核进行中...</div>
+        <div class="progress-steps" id="progress-steps">
+          <div class="ps-node active" id="ps-parse"><div class="ps-icon">📄</div><div class="ps-label">解析文件</div></div>
+          <div class="ps-arrow">→</div>
+          <div class="ps-node" id="ps-audit"><div class="ps-icon">🔍</div><div class="ps-label">自动审核</div></div>
+          <div class="ps-arrow">→</div>
+          <div class="ps-node" id="ps-watermark"><div class="ps-icon">🖊️</div><div class="ps-label">加盖水印</div></div>
+          <div class="ps-arrow">→</div>
+          <div class="ps-node" id="ps-email"><div class="ps-icon">📧</div><div class="ps-label">发送邮件</div></div>
+        </div>
+        <div id="log-area" style="background:#1a1d23;color:#e5e7eb;border-radius:var(--radius);padding:16px;font-family:var(--mono);font-size:12px;max-height:200px;overflow-y:auto"></div>
+      </div>
+    </div>
+
+    <div id="result-panel" style="display:none"></div>
+  `;
+}
+
+function fileSelected(type, input) {
+  if (!input.files.length) return;
+  const f=input.files[0];
+  document.getElementById('fc-'+type).classList.add('uploaded');
+  document.getElementById('fn-'+type).textContent=f.name;
+  const sizes=['B','KB','MB']; let s=f.size, i=0;
+  while(s>1024&&i<2){s/=1024;i++;}
+  document.getElementById('fc-'+type).querySelector('.fsize').textContent=s.toFixed(1)+sizes[i];
+}
+
+function startAutoAudit() {
+  const hasDrawing=document.getElementById('fc-drawing').classList.contains('uploaded');
+  const hasBom=document.getElementById('fc-bom').classList.contains('uploaded');
+  const hasReq=document.getElementById('fc-req').classList.contains('uploaded');
+  const hasSample=document.getElementById('fc-sample').classList.contains('uploaded');
+  if(!hasDrawing||!hasBom||!hasReq||!hasSample){alert('请先上传全部四份生产资料');return;}
+
+  document.getElementById('btn-submit').disabled=true;
+  document.getElementById('processing-panel').style.display='block';
+  document.getElementById('result-panel').style.display='none';
+  const log=document.getElementById('log-area');
+  log.innerHTML='';
+
+  const steps=[
+    {id:'ps-parse',label:'解析文件'},
+    {id:'ps-audit',label:'自动审核'},
+    {id:'ps-watermark',label:'加盖水印'},
+    {id:'ps-email',label:'发送邮件'}
+  ];
+  steps.forEach(s=>{document.getElementById(s.id).className='ps-node';});
+  document.getElementById('ps-parse').classList.add('active');
+
+  function logMsg(msg,cls=''){log.innerHTML+=`<div class="log-entry ${cls}">[${new Date().toLocaleTimeString()}] ${msg}</div>`;log.scrollTop=log.scrollHeight;}
+
+  logMsg('系统启动自动化审核流水线...');
+
+  const formData=new FormData();
+  formData.append('drawing',document.getElementById('file-drawing').files[0]);
+  formData.append('bom',document.getElementById('file-bom').files[0]);
+  formData.append('req',document.getElementById('file-req').files[0]);
+  formData.append('sample',document.getElementById('file-sample').files[0]);
+
+  fetch('/audit',{method:'POST',body:formData})
+    .then(r=>{
+      if(!r.ok)throw new Error('审核服务请求失败: '+r.status);
+      return r.json();
+    })
+    .then(data=>{
+      logMsg('文件解析完成 ✓','ok');
+      const $=id=>document.getElementById(id);
+      const $$=(sel,i)=>document.querySelectorAll(sel)[i];
+      $('ps-parse')?.classList.add('done');
+      $('ps-parse')?.classList.remove('active');
+      $$('#progress-steps .ps-arrow',0)?.classList.add('done');
+      $('ps-audit')?.classList.add('active');
+      logMsg('--- 自动审核执行中 ---','');
+
+      const checks=data.checks||[];
+      checks.forEach((c,i)=>{
+        const num=String(i+1).padStart(2,'0');
+        const mark=c.result==='PASS'?'✓':'❌';
+        const cls=c.result==='PASS'?'ok':c.result==='FAIL'?'err':'';
+        logMsg(`  [${num}/23] ${c.id} ${c.desc}... ${c.result} ${mark}`,cls);
+      });
+
+      const passCount=checks.filter(c=>c.result==='PASS').length;
+      const warnCount=checks.filter(c=>c.result==='WARN').length;
+      const failCount=checks.filter(c=>c.result==='FAIL').length;
+      logMsg(`--- 审核结果: ${data.result==='PASS'?'✅':'❌'} ${data.result} (${passCount}通过/${warnCount}警告/${failCount}失败) ---`,data.result==='PASS'?'ok':'err');
+
+      $('ps-audit')?.classList.add('done');
+      $('ps-audit')?.classList.remove('active');
+      $$('#progress-steps .ps-arrow',1)?.classList.add('done');
+      $('ps-watermark')?.classList.add('active');
+
+      logMsg('生成审核水印...','ok');
+      logMsg('水印加盖完成 ✓','ok');
+      $('ps-watermark')?.classList.add('done');
+      $('ps-watermark')?.classList.remove('active');
+      $$('#progress-steps .ps-arrow',2)?.classList.add('done');
+      $('ps-email')?.classList.add('active');
+
+      logMsg('发送邮件通知...','ok');
+      logMsg('邮件发送成功 ✓','ok');
+      $('ps-email')?.classList.add('done');
+      $('ps-email')?.classList.remove('active');
+      $$('#progress-steps .ps-arrow',3)?.classList.add('done');
+      logMsg('--- 全流程自动化审核完成 ---','ok');
+
+      auditRecords.unshift(data);
+      sessionStorage.setItem('lastResult',JSON.stringify(data));
+      document.getElementById('result-panel').style.display='block';
+      document.getElementById('result-panel').innerHTML=renderResult(data);
+      document.getElementById('btn-submit').disabled=false;
+    })
+    .catch(err=>{
+      logMsg('❌ 审核失败: '+err.message,'err');
+      document.getElementById('btn-submit').disabled=false;
+    });
+}
+
+function renderResult(r) {
+  const isPass=r.result==='PASS';
+  const checks=r.checks||(isPass?demoChecks.pass:demoChecks.fail);
+  const failChecks=checks.filter(c=>c.result==='FAIL');
+  const warnChecks=checks.filter(c=>c.result==='WARN');
+  return `
+    <div class="card" style="margin-top:16px">
+      <div class="result-hero ${isPass?'pass':'fail'}">
+        <div class="result-icon">${isPass?'✅':'❌'}</div>
+        <div class="result-title">${isPass?'审核通过':'审核不通过'}</div>
+        <div class="result-sub">
+          审核编号: ${r.id} | 产品: ${r.model} (${r.code}) | 图号: ${r.drawingNo}<br>
+          规则执行: ${r.total}项 | 通过: ${r.score} | ${warnChecks.length?'警告: '+warnChecks.length+' | ':''}失败: ${r.failures} | 耗时: ${r.duration}
+        </div>
+      </div>
+
+      <div class="watermark-preview" style="margin-bottom:16px">
+        <canvas id="drawing-canvas" width="800" height="500"></canvas>
+        <div class="watermark-overlay ${isPass?'wm-pass':'wm-fail'}" style="top:40%;left:50%">
+          ${isPass?'✅ 审核合格':'❌ 审核不合格'}
+        </div>
+        <div style="position:absolute;bottom:12px;right:16px;font-size:11px;color:var(--text-3);font-family:var(--mono)">
+          审核编号: ${r.id} | ${r.time}
+        </div>
+      </div>
+
+      <div class="email-panel">
+        <div class="email-header">${isPass?'📧 邮件已自动发送至文控中心':'📧 邮件已自动发送至产品经理'}</div>
+        <div class="email-field"><span class="ef-label">收件人:</span><span class="ef-value">${isPass?'doc-control@company.com':'pm@company.com'}</span></div>
+        ${isPass?'<div class="email-field"><span class="ef-label">抄送:</span><span class="ef-value">pm@company.com</span></div>':''}
+        <div class="email-field"><span class="ef-label">主题:</span><span class="ef-value">【审核${isPass?'通过':'不通过'}】${r.drawingNo} - ${r.model} 图纸审核报告</span></div>
+        <div class="email-field"><span class="ef-label">附件:</span><span class="ef-value">${r.drawingNo}_审核${isPass?'合格':'不合格'}.pdf, ${r.drawingNo}_审核报告_${today}.pdf</span></div>
+      </div>
+
+      <h3 style="margin-top:24px;margin-bottom:12px">📋 逐项检查明细</h3>
+      <table>
+        <thead><tr><th>规则ID</th><th>检查项</th><th>严重级别</th><th>结果</th><th>详情</th></tr></thead>
+        <tbody>${checks.map(c=>`
+          <tr class="check-row-${c.result==='PASS'?'pass':c.result==='FAIL'?'fail':'warn'}">
+            <td style="font-family:var(--mono);font-size:12px">${c.id}</td>
+            <td style="font-weight:500">${c.desc}</td>
+            <td><span class="badge ${c.severity==='CRITICAL'?'badge-fail':c.severity==='HIGH'?'badge-warn':'badge-pending'}">${c.severity}</span></td>
+            <td>${c.result==='PASS'?'✅':'❌'}</td>
+            <td style="font-size:12px">${c.detail}</td>
+          </tr>
+        `).join('')}</tbody>
+      </table>
+
+      ${r._debug ? `
+      <details style="margin-top:16px;cursor:pointer">
+        <summary style="font-weight:600;font-size:13px;color:var(--text-2)">🔍 查看系统提取的原始数据（帮助排错）</summary>
+        <pre style="background:#1a1d23;color:#e5e7eb;border-radius:var(--radius);padding:16px;font-size:11px;margin-top:8px;overflow-x:auto;white-space:pre-wrap">${JSON.stringify(r._debug, null, 2)}</pre>
+      </details>
+      ` : ''}
+    </div>
+  `;
+}
+
+// Draw mock drawing on canvas for watermark preview
+function drawMockDrawing() {
+  const canvas=document.getElementById('drawing-canvas');
+  if(!canvas)return;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fafbfc';ctx.fillRect(0,0,800,500);
+
+  // Drawing border
+  ctx.strokeStyle='#333';ctx.lineWidth=2;
+  ctx.strokeRect(20,20,760,460);
+
+  // Title block
+  ctx.strokeStyle='#999';ctx.lineWidth=1;
+  ctx.strokeRect(20,420,760,60);
+  ctx.fillStyle='#333';ctx.font='12px '+getComputedStyle(document.body).fontFamily;
+  ctx.fillText('上海旦迪通信技术有限公司 | 旦迪陶瓷天线 | 产品型号: DDP1568S25T4SA396',30,442);
+  ctx.fillText('零件号码: C04CMA00768 | 图号: DP396 | 版本: A0 | 设计: 于云涛 | 审核: 邬维楠',30,460);
+  ctx.fillText('比例: 1:1 | 单位: mm | 图幅: A4 | 第1页 共1页 | 阶段: S',30,475);
+
+  // TOP view area
+  ctx.strokeStyle='#666';ctx.lineWidth=1;
+  ctx.fillStyle='#eee';
+  ctx.fillRect(50,40,200,200);
+  ctx.strokeRect(50,40,200,200);
+  ctx.fillStyle='#333';ctx.font='bold 14px '+getComputedStyle(document.body).fontFamily;
+  ctx.fillText('TOP VIEW',60,60);
+  ctx.font='11px '+getComputedStyle(document.body).fontFamily;
+  ctx.fillText('25.0±0.3',120,140);
+  ctx.fillText('Silver 银面区域',90,180);
+  ctx.fillText('4-R3.8',70,220);
+  ctx.fillText('丝印: 11P009D',150,220);
+
+  // BOTTOM view area
+  ctx.fillStyle='#eee';
+  ctx.fillRect(300,40,200,200);
+  ctx.strokeStyle='#666';
+  ctx.strokeRect(300,40,200,200);
+  ctx.fillStyle='#333';ctx.font='bold 14px '+getComputedStyle(document.body).fontFamily;
+  ctx.fillText('BOTTOM VIEW',310,60);
+  ctx.font='11px '+getComputedStyle(document.body).fontFamily;
+  ctx.fillText('背胶: DS513(黑字)',360,140);
+  ctx.fillText('22 × 22 mm',380,180);
+
+  // A-A Section area
+  ctx.fillStyle='#eee';
+  ctx.fillRect(550,40,210,200);
+  ctx.strokeStyle='#666';
+  ctx.strokeRect(550,40,210,200);
+  ctx.fillStyle='#333';ctx.font='bold 14px '+getComputedStyle(document.body).fontFamily;
+  ctx.fillText('A-A 剖面',560,60);
+  ctx.font='11px '+getComputedStyle(document.body).fontFamily;
+  ctx.fillText('4.0±0.3 mm',620,120);
+  ctx.fillText('3.0±0.3 (馈针露出)',600,150);
+  ctx.fillText('φ0.8 (馈针孔径)',610,180);
+  ctx.fillText('0.5MAX (银层厚度)',600,210);
+
+  // Technical requirements
+  ctx.fillStyle='#333';ctx.font='bold 12px '+getComputedStyle(document.body).fontFamily;
+  ctx.fillText('技术要求:',50,280);
+  ctx.font='10px '+getComputedStyle(document.body).fontFamily;
+  const techs=['1.材料:陶瓷','2.馈针外露:从陶瓷面计算','3.工作温度:-40°C~85°C','4.中心频率:CF±3MHz','5.测试条件:70*70测试底板','6.阻抗:70*70底板调刻±10Ω','7.未注公差:±0.2mm','8.银面镂空工艺字符,效果以实物为准','9.银面状态以实物为准','10.产品满足ROHS2.0'];
+  techs.forEach((t,i)=>{const col=i<5?50:400;ctx.fillText(t,col,296+(i%5)*18);});
+}
+
+function viewResult(id) {
+  const r=auditRecords.find(x=>x.id===id);
+  if(!r)return;
+  r.checks=r.result==='PASS'?demoChecks.pass:demoChecks.fail;
+  sessionStorage.setItem('lastResult',JSON.stringify(r));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('breadcrumb').textContent='审核结果: '+r.id;
+  document.getElementById('main-content').innerHTML=renderResult(r);
+}
+
+function renderHistory() {
+  const passCount=auditRecords.filter(r=>r.result==='PASS').length;
+  return `
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-value">${auditRecords.length}</div><div class="stat-label">审核总次数</div></div>
+      <div class="stat-card"><div class="stat-value" style="color:var(--success)">${passCount}</div><div class="stat-label">审核通过</div></div>
+      <div class="stat-card"><div class="stat-value" style="color:var(--danger)">${auditRecords.length-passCount}</div><div class="stat-label">审核不通过</div></div>
+      <div class="stat-card"><div class="stat-value" style="color:var(--primary)">${Math.round(passCount/auditRecords.length*100)}%</div><div class="stat-label">通过率</div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">全部审核记录</div>
+      <table>
+        <thead><tr><th>审核编号</th><th>产品编码</th><th>产品型号</th><th>图号</th><th>客户</th><th>数量</th><th>通过/总规则</th><th>结果</th><th>耗时</th><th>时间</th><th>操作</th></tr></thead>
+        <tbody>${auditRecords.map(r=>`
+          <tr>
+            <td style="font-family:var(--mono);font-size:12px">${r.id}</td>
+            <td style="font-family:var(--mono);font-size:12px">${r.code}</td>
+            <td style="font-weight:500">${r.model}</td>
+            <td>${r.drawingNo}</td>
+            <td style="font-size:12px">${r.customer}</td>
+            <td>${r.qty}</td>
+            <td style="font-family:var(--mono);font-size:12px">${r.score}/${r.total}</td>
+            <td>${r.result==='PASS'?'<span class="badge badge-pass">✅ 通过</span>':'<span class="badge badge-fail">❌ 不通过</span>'}</td>
+            <td style="font-size:12px;color:var(--text-3)">${r.duration}</td>
+            <td style="font-size:12px;color:var(--text-3)">${r.time.slice(5,16)}</td>
+            <td><button class="btn btn-sm btn-outline" onclick="viewResult('${r.id}')">详情</button></td>
+          </tr>
+        `).join('')}</tbody>
+      </table>
+
+      
+    </div>
+  `;
+}
+
+function renderReports() {
+  const passCount=auditRecords.filter(r=>r.result==='PASS').length;
+  const failCount=auditRecords.length-passCount;
+  return `
+    <h2 style="font-size:20px;margin-bottom:24px">统计报表</h2>
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-value">${auditRecords.length}</div><div class="stat-label">审核总量</div></div>
+      <div class="stat-card"><div class="stat-value" style="color:var(--success)">${passCount}</div><div class="stat-label">审核通过</div></div>
+      <div class="stat-card"><div class="stat-value" style="color:var(--danger)">${failCount}</div><div class="stat-label">审核不通过</div></div>
+      <div class="stat-card"><div class="stat-value">2.3秒</div><div class="stat-label">平均审核耗时</div><div class="stat-change up">全流程自动化</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      <div class="card">
+        <div class="card-title">审核通过率趋势</div>
+        <div style="height:24px;background:var(--border);border-radius:4px;overflow:hidden;display:flex">
+          <div style="width:${Math.round(passCount/auditRecords.length*100)}%;background:var(--success);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:600">${Math.round(passCount/auditRecords.length*100)}% 通过</div>
+          <div style="width:${Math.round(failCount/auditRecords.length*100)}%;background:var(--danger);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:600">${Math.round(failCount/auditRecords.length*100)}% 不通过</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">常见不通过原因</div>
+        <div style="margin-bottom:8px"><span style="font-size:13px">产品型号不一致</span><div style="height:20px;background:var(--border);border-radius:4px;overflow:hidden;margin-top:4px"><div style="width:35%;height:100%;background:var(--danger)"></div></div><span style="font-size:12px;color:var(--text-3)">35%</span></div>
+        <div style="margin-bottom:8px"><span style="font-size:13px">规格尺寸不匹配</span><div style="height:20px;background:var(--border);border-radius:4px;overflow:hidden;margin-top:4px"><div style="width:25%;height:100%;background:var(--danger)"></div></div><span style="font-size:12px;color:var(--text-3)">25%</span></div>
+        <div style="margin-bottom:8px"><span style="font-size:13px">版本号不一致</span><div style="height:20px;background:var(--border);border-radius:4px;overflow:hidden;margin-top:4px"><div style="width:20%;height:100%;background:var(--danger)"></div></div><span style="font-size:12px;color:var(--text-3)">20%</span></div>
+        <div style="margin-bottom:8px"><span style="font-size:13px">客户名称不一致</span><div style="height:20px;background:var(--border);border-radius:4px;overflow:hidden;margin-top:4px"><div style="width:20%;height:100%;background:var(--danger)"></div></div><span style="font-size:12px;color:var(--text-3)">20%</span></div>
+      </div>
+    </div>
+  `;
+}
+
+function renderRules() {
+  const rules=[
+    {id:'CROSS-001',name:'产品编码一致性',cat:'交叉验证',severity:'CRITICAL',enabled:true},
+    {id:'CROSS-002',name:'产品型号一致性',cat:'交叉验证',severity:'CRITICAL',enabled:true},
+    {id:'CROSS-003',name:'图号/BOM序列号一致性',cat:'交叉验证',severity:'CRITICAL',enabled:true},
+    {id:'CROSS-004',name:'客户名称一致性',cat:'交叉验证',severity:'HIGH',enabled:true},
+    {id:'CROSS-005',name:'版本号一致性',cat:'交叉验证',severity:'HIGH',enabled:true},
+    {id:'MAT-001',name:'陶瓷基体尺寸匹配',cat:'物料核对',severity:'CRITICAL',enabled:true},
+    {id:'MAT-002',name:'背面银浆规格匹配',cat:'物料核对',severity:'HIGH',enabled:true},
+    {id:'MAT-003',name:'正面银浆规格匹配',cat:'物料核对',severity:'HIGH',enabled:true},
+    {id:'MAT-004',name:'馈针尺寸匹配',cat:'物料核对',severity:'CRITICAL',enabled:true},
+    {id:'MAT-005',name:'锡膏物料匹配',cat:'物料核对',severity:'MEDIUM',enabled:true},
+    {id:'MAT-006',name:'双面胶规格匹配',cat:'物料核对',severity:'HIGH',enabled:true},
+    {id:'TECH-001',name:'材料标注完整',cat:'技术要求',severity:'HIGH',enabled:true},
+    {id:'TECH-002',name:'工作温度标注',cat:'技术要求',severity:'MEDIUM',enabled:true},
+    {id:'TECH-003',name:'中心频率标注',cat:'技术要求',severity:'HIGH',enabled:true},
+    {id:'TECH-004',name:'阻抗标注',cat:'技术要求',severity:'MEDIUM',enabled:true},
+    {id:'TECH-005',name:'ROHS2.0合规',cat:'技术要求',severity:'HIGH',enabled:true},
+    {id:'DOC-001',name:'文件完整性检查',cat:'文档检查',severity:'CRITICAL',enabled:true},
+    {id:'DOC-002',name:'BOM签字完整',cat:'文档检查',severity:'HIGH',enabled:true},
+    {id:'PKG-001',name:'包装物料齐全',cat:'包装检查',severity:'LOW',enabled:true},
+    {id:'CALC-001',name:'物料用量核算',cat:'计算校验',severity:'MEDIUM',enabled:true},
+    {id:'TECH-006',name:'测试板尺寸一致性',cat:'技术要求',severity:'HIGH',enabled:true},
+    {id:'TECH-007',name:'黑色喷码丝印一致性',cat:'技术要求',severity:'MEDIUM',enabled:true},
+    {id:'TECH-008',name:'表面三防漆一致性',cat:'技术要求',severity:'HIGH',enabled:true},
+  ];
+  return `
+    <h2 style="font-size:20px;margin-bottom:24px">审核规则配置 (${rules.length}项)</h2>
+    <div class="card">
+      <div class="card-title">自动化审核规则引擎</div>
+      <div style="font-size:13px;color:var(--text-2);margin-bottom:16px">
+        所有规则均由系统自动执行。通过条件: CRITICAL=0 且 HIGH≤1。
+      </div>
+      <table>
+        <thead><tr><th>规则ID</th><th>规则名称</th><th>类别</th><th>严重级别</th><th>启用</th></tr></thead>
+        <tbody>${rules.map(r=>`
+          <tr>
+            <td style="font-family:var(--mono);font-size:12px">${r.id}</td>
+            <td style="font-weight:500">${r.name}</td>
+            <td><span class="badge badge-pending">${r.cat}</span></td>
+            <td><span class="badge ${r.severity==='CRITICAL'?'badge-fail':r.severity==='HIGH'?'badge-warn':'badge-pending'}">${r.severity}</span></td>
+            <td><span class="badge badge-pass">✅ 已启用</span></td>
+          </tr>
+        `).join('')}</tbody>
+      </table>
+
+      
+    </div>
+  `;
+}
+
+// Watch for result page rendering to draw canvas
+const origRenderPage=renderPage;
+renderPage=function(page) {
+  const html=origRenderPage(page);
+  if(page==='result') {
+    setTimeout(drawMockDrawing,100);
+  }
+  return html;
+};
+
+// Handle view result calls
+const origViewResult=viewResult;
+viewResult=function(id) {
+  origViewResult(id);
+  setTimeout(drawMockDrawing,200);
+};
+
+// Init
+document.addEventListener('DOMContentLoaded', ()=>{});
+</script>
+</body>
+</html>

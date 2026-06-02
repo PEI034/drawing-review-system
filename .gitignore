@@ -1,0 +1,13 @@
+backend/__pycache__/
+backend/parser/__pycache__/
+*.pyc
+node_modules/
+*.log
+debug_*.json
+debug_*.txt
+debug_*.md
+kill_port*.bat
+kill_port*.cmd
+kill_port*.ps1
+check_python.ps1
+backend.log
