@@ -1,6 +1,7 @@
 """Parse 样品信息来源统计表 Excel to extract sample source info."""
 import re
 from typing import Dict, Any, Optional
+from io import BytesIO
 from openpyxl import load_workbook
 
 
@@ -26,7 +27,7 @@ def parse_sample(file_bytes: bytes, model: str) -> Dict[str, Any]:
         }
 
     try:
-        wb = load_workbook(file_bytes, data_only=True)
+        wb = load_workbook(BytesIO(file_bytes), data_only=True)
     except Exception as e:
         return {
             "found": False,

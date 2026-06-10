@@ -1,5 +1,6 @@
 """Parse requirement review Excel/PDF to extract review sheet info."""
 import re
+from io import BytesIO
 from typing import Dict, Any
 from openpyxl import load_workbook
 
@@ -25,7 +26,7 @@ def parse_req_excel(file_bytes: bytes, filename: str) -> Dict[str, Any]:
         return data
 
     try:
-        wb = load_workbook(file_bytes, data_only=True)
+        wb = load_workbook(BytesIO(file_bytes), data_only=True)
     except Exception as e:
         data["_error"] = f"需求评审表解析失败: {e}"
         return data
