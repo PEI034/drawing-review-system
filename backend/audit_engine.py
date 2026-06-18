@@ -16,7 +16,11 @@ class CheckResult:
 def normalize(text: Optional[str]) -> str:
     if not text:
         return ""
-    return text.strip().replace(' ', '').replace('　', '')
+    # Strip spaces & normalize full-width chars for matching
+    result = text.strip().replace(' ', '').replace('　', '')
+    result = result.replace('（', '(').replace('）', ')')
+    result = result.replace('：', ':').replace('；', ';')
+    return result
 
 
 def extract_pin_spec(raw: str) -> tuple:
@@ -108,18 +112,18 @@ def check_cross_003(drawing: Dict, bom: Dict, req: Dict, sample: Dict) -> CheckR
 
 
 def check_cross_004(drawing: Dict, bom: Dict, req: Dict, sample: Dict) -> CheckResult:
-    """客户名称一致性"""
-    cust_d = normalize(drawing.get("客户名称"))
+    """客户名称一致性 — BOM vs 评审表交叉验证"""
+    cust_b = normalize(bom.get("客户名称"))
     cust_r = normalize(req.get("客户名称"))
-    if not cust_d or not cust_r:
+    if not cust_b or not cust_r:
         return CheckResult("CROSS-004", "客户名称一致性", "HIGH", "WARN",
                          "客户名称缺失，无法比对")
-    # 简称兼容：上海旦迪通信技术有限公司 vs 上海旦迪
-    if cust_d in cust_r or cust_r in cust_d:
+    # 简称兼容：上海旦迪（移远） vs 上海旦迪 (移远通信)
+    if cust_b in cust_r or cust_r in cust_b:
         return CheckResult("CROSS-004", "客户名称一致性", "HIGH", "PASS",
-                         f"图纸\"{cust_d}\" vs 评审表\"{cust_r}\" — 简称差异,可接受")
+                         f"BOM\"{cust_b}\" vs 评审表\"{cust_r}\" — 简称差异,可接受")
     return CheckResult("CROSS-004", "客户名称一致性", "HIGH", "FAIL",
-                       f"❌ 图纸\"{cust_d}\" vs 评审表\"{cust_r}\" — 名称不一致")
+                       f"❌ BOM\"{cust_b}\" vs 评审表\"{cust_r}\" — 名称不一致")
 
 
 def check_cross_005(drawing: Dict, bom: Dict, req: Dict, sample: Dict) -> CheckResult:
@@ -154,7 +158,7 @@ def check_mat_002(drawing: Dict, bom: Dict, req: Dict, sample: Dict) -> CheckRes
                          "⚠ 样品信息来源统计表未找到记录，请人工确认银浆规格")
     if silver_s:
         bom_items = bom.get("物料清单", [])
-        has_silver_bom = any("银" in str(item.get("原始行", "")) for item in bom_items)
+        has_silver_bom = any("银浆" in item.get("物料名称", "") for item in bom_items)
         bom_detail = "BOM含银浆物料" if has_silver_bom else "BOM未发现银浆物料(请人工确认)"
         return CheckResult("MAT-002", "背面银浆规格匹配", "HIGH", "PASS",
                          f"样品表要求: {silver_s} — {bom_detail} ✓")
@@ -170,7 +174,7 @@ def check_mat_003(drawing: Dict, bom: Dict, req: Dict, sample: Dict) -> CheckRes
                          "⚠ 样品信息来源统计表未找到记录，请人工确认银浆规格")
     if silver_s:
         bom_items = bom.get("物料清单", [])
-        has_silver_bom = any("银" in str(item.get("原始行", "")) for item in bom_items)
+        has_silver_bom = any("银浆" in item.get("物料名称", "") for item in bom_items)
         bom_detail = "BOM含银浆物料" if has_silver_bom else "BOM未发现银浆物料(请人工确认)"
         return CheckResult("MAT-003", "正面银浆规格匹配", "HIGH", "PASS",
                          f"样品表要求: {silver_s} — {bom_detail} ✓")
@@ -197,7 +201,7 @@ def check_mat_005(drawing: Dict, bom: Dict, req: Dict, sample: Dict) -> CheckRes
                          "⚠ 样品信息来源统计表未找到记录，请人工确认锡膏要求")
     if solder_s:
         bom_items = bom.get("物料清单", [])
-        has_solder_bom = any("锡" in str(item.get("原始行", "")) for item in bom_items)
+        has_solder_bom = any("锡膏" in item.get("物料名称", "") for item in bom_items)
         bom_detail = "BOM含锡膏物料" if has_solder_bom else "BOM未发现锡膏物料(请人工确认)"
         return CheckResult("MAT-005", "锡膏物料匹配", "MEDIUM", "PASS",
                          f"样品表要求: {solder_s} — {bom_detail} ✓")
@@ -210,15 +214,16 @@ def check_mat_006(drawing: Dict, bom: Dict, req: Dict, sample: Dict) -> CheckRes
     tape_d = drawing.get("双面胶规格") or ""
     tape_s = sample.get("双面胶材料") if sample else None
 
-    # Check BOM for 双面胶 materials
+    # Check BOM for 双面胶 materials (new structured format)
     bom_items = bom.get("物料清单", [])
     bom_tape = [item for item in bom_items
-                if "双面胶" in str(item.get("原始行", ""))
-                or "3M" in str(item.get("原始行", ""))
-                or "胶" in str(item.get("原始行", ""))]
+                if "双面胶" in item.get("物料名称", "")
+                or "3M" in item.get("规格描述", "")
+                or "胶" in item.get("物料名称", "")]
     bom_detail = ""
     if bom_tape:
-        bom_detail = bom_tape[0].get("原始行", "")
+        item = bom_tape[0]
+        bom_detail = f"{item.get('物料编码','')} {item.get('物料名称','')} {item.get('规格描述','')}"
 
     # Build detail parts
     parts = []
@@ -384,7 +389,7 @@ def check_tech_007(drawing: Dict, bom: Dict, req: Dict, sample: Dict) -> CheckRe
             return CheckResult("TECH-007", "丝印一致性", "MEDIUM", "FAIL",
                              f"❌ 图纸要求无丝印，但样品表存在丝印要求(黑:{silk_s_black} 油墨:{silk_s_ink} 镂空:{silk_s_hollow})")
         # Verify BOM has no silk items
-        bom_has_silk = any("喷码" in str(item.get("原始行", "")) or "油墨" in str(item.get("原始行", ""))
+        bom_has_silk = any("喷码" in item.get("物料名称", "") or "油墨" in item.get("物料名称", "")
                           for item in bom_items)
         result = "PASS" if not bom_has_silk else "FAIL"
         detail = "图纸无丝印 ↔ 样品表无丝印要求" + (" ⚠ BOM含丝印物料" if bom_has_silk else " ✓")
@@ -412,7 +417,7 @@ def check_tech_007(drawing: Dict, bom: Dict, req: Dict, sample: Dict) -> CheckRe
             all_pass = False
             details.append('❌ 图纸要求黑色喷码丝印，但样品表黑色喷码丝印为"无"')
         else:
-            bom_has_code = any("喷码" in str(item.get("原始行", "")) for item in bom_items)
+            bom_has_code = any("喷码" in item.get("物料名称", "") for item in bom_items)
             content_ok = not silk_content or _silk_content_match(silk_content, silk_s_black)
             details.append(f"黑色喷码丝印: 样品表\"{silk_s_black}\" — BOM{'含喷码物料 ✓' if bom_has_code else '未发现喷码物料 ⚠'}"
                           + ("" if content_ok else " ⚠ 丝印内容与样品表不完全匹配"))
@@ -424,12 +429,12 @@ def check_tech_007(drawing: Dict, bom: Dict, req: Dict, sample: Dict) -> CheckRe
             details.append('❌ 图纸要求油墨丝印，但样品表油墨丝印为"无"')
         else:
             # Check BOM for 油墨 with matching color
-            bom_ink_items = [item for item in bom_items if "油墨" in str(item.get("原始行", ""))]
+            bom_ink_items = [item for item in bom_items if "油墨" in item.get("物料名称", "")]
             if silk_color == "黑":
-                bom_has_ink = any("黑" in str(item.get("原始行", "")) for item in bom_ink_items)
+                bom_has_ink = any("黑" in item.get("规格描述", "") for item in bom_ink_items)
                 color_detail = f"黑色油墨丝印 — BOM{'含黑油墨 ✓' if bom_has_ink else '未发现黑油墨 ⚠'}"
             elif silk_color == "绿":
-                bom_has_ink = any("绿" in str(item.get("原始行", "")) for item in bom_ink_items)
+                bom_has_ink = any("绿" in item.get("规格描述", "") for item in bom_ink_items)
                 color_detail = f"绿色油墨丝印 — BOM{'含绿油墨 ✓' if bom_has_ink else '未发现绿油墨 ⚠'}"
             else:
                 color_detail = f"油墨丝印 — BOM{'含油墨物料 ✓' if bom_ink_items else '未发现油墨物料 ⚠'}"
@@ -465,7 +470,7 @@ def check_tech_008(drawing: Dict, bom: Dict, req: Dict, sample: Dict) -> CheckRe
     coating_d = drawing.get("三防漆标注")
     coating_s = sample.get("表面三防漆") if sample else None
     bom_items = bom.get("物料清单", [])
-    bom_has_coating = any("三防" in str(item.get("原始行", "")) or "防水漆" in str(item.get("原始行", ""))
+    bom_has_coating = any("三防" in item.get("物料名称", "") or "防水漆" in item.get("物料名称", "")
                          for item in bom_items)
 
     if not sample.get("found"):
